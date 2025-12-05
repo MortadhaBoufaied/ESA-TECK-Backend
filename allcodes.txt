@@ -1,0 +1,4595 @@
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\Demo6Application.java =====
+package com.esa.tech;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class Demo6Application {
+
+    public static void main(String[] args) {
+        SpringApplication.run(Demo6Application.class, args);
+    }
+
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\config\DataInitializer.java =====
+package com.esa.tech.config;
+
+import com.esa.tech.model.User;
+import com.esa.tech.repository.UserRepository;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class DataInitializer implements CommandLineRunner {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public DataInitializer(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Override
+    public void run(String... args) throws Exception {
+        initializeAdminUser();
+        initializeTestUser();
+    }
+
+    private void initializeAdminUser() {
+        if (userRepository.findByEmail("admin@football.com").isEmpty()) {
+            User admin = new User();
+            admin.setName("Admin User");
+            admin.setEmail("admin@football.com");
+            admin.setPassword(passwordEncoder.encode("admin123"));
+            admin.setRole(User.Role.ADMIN);
+
+            userRepository.save(admin);
+            System.out.println("Created admin user: admin@football.com / admin123");
+        }
+    }
+
+    private void initializeTestUser() {
+        if (userRepository.findByEmail("user@football.com").isEmpty()) {
+            User user = new User();
+            user.setName("Test User");
+            user.setEmail("user@football.com");
+            user.setPassword(passwordEncoder.encode("user123"));
+            user.setRole(User.Role.USER);
+
+            userRepository.save(user);
+            System.out.println("Created test user: user@football.com / user123");
+        }
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\config\GlobalExceptionHandler.java =====
+package com.esa.tech.config;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.Map;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(BadCredentialsException.class)
+    public ResponseEntity<Map<String, String>> handleBadCredentials(BadCredentialsException e) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("error", "Invalid email or password"));
+    }
+
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<Map<String, String>> handleRuntimeException(RuntimeException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, String>> handleGenericException(Exception e) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Map.of("error", "Internal server error: " + e.getMessage()));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\config\MayanConfig.java =====
+package com.esa.tech.config;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.reactive.function.client.WebClient;
+
+@Configuration
+public class MayanConfig {
+
+    @Value("${mayan.edms.url:http://mayan-edms:8000}")
+    private String mayanBaseUrl;
+
+    @Value("${mayan.edms.username:admin}")
+    private String mayanUsername;
+
+    @Value("${mayan.edms.password:admin}")
+    private String mayanPassword;
+
+    @Bean
+    public WebClient mayanWebClient() {
+        return WebClient.builder()
+                .baseUrl(mayanBaseUrl)
+                .defaultHeaders(headers -> {
+                    String auth = mayanUsername + ":" + mayanPassword;
+                    String encodedAuth = java.util.Base64.getEncoder()
+                            .encodeToString(auth.getBytes());
+                    headers.set("Authorization", "Basic " + encodedAuth);
+                })
+                .build();
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\config\OllamaConfig.java =====
+package com.esa.tech.config;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.reactive.function.client.WebClient;
+
+@Configuration
+public class OllamaConfig {
+
+    @Value("${ollama.url:http://ollama:11434}")
+    private String ollamaBaseUrl;
+
+    @Value("${ollama.model:llama3.2}")
+    private String defaultModel;
+
+    @Value("${ollama.timeout:120000}")
+    private int timeout;
+
+    @Bean
+    public WebClient ollamaWebClient() {
+        return WebClient.builder()
+                .baseUrl(ollamaBaseUrl)
+                .build();
+    }
+
+    public String getDefaultModel() {
+        return defaultModel;
+    }
+
+    public int getTimeout() {
+        return timeout;
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\config\SecurityConfig.java =====
+package com.esa.tech.config;// Add at top of SecurityConfig.java
+import com.esa.tech.security.JwtAuthenticationFilter;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import java.util.Arrays;
+
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+public class SecurityConfig {
+
+    private final JwtAuthenticationFilter jwtAuthFilter;
+    private final UserDetailsService userDetailsService;
+
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter,
+                          UserDetailsService userDetailsService) {
+        this.jwtAuthFilter = jwtAuthFilter;
+        this.userDetailsService = userDetailsService;
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(
+                                "/api/auth/**",
+                                "/api/public/**",
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**",
+                                "/actuator/health",
+                                "/api/documents/webhook/**",
+                                "/ws/**"  // WebSocket for AI streaming
+                        ).permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/documents/upload").hasAnyRole("ADMIN", "USER")
+                        .requestMatchers("/api/ai/**").hasAnyRole("ADMIN", "USER")
+                        .requestMatchers("/api/mayan/**").hasAnyRole("ADMIN", "USER")
+                        .anyRequest().authenticated()
+                )
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authenticationProvider(authenticationProvider())
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(Arrays.asList(
+                "http://localhost:5173",
+                "http://localhost:3000",
+                "http://localhost:8080",
+                "http://localhost:8000"  // Django/FastAPI AI service
+        ));
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
+        configuration.setAllowedHeaders(Arrays.asList("*"));
+        configuration.setAllowCredentials(true);
+        configuration.setExposedHeaders(Arrays.asList("Authorization", "Content-Disposition"));
+        configuration.setMaxAge(3600L);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
+    }
+
+    @Bean
+    public AuthenticationProvider authenticationProvider() {
+        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
+        authProvider.setUserDetailsService(userDetailsService);
+        authProvider.setPasswordEncoder(passwordEncoder());
+        return authProvider;
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration config)
+            throws Exception {
+        return config.getAuthenticationManager();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\controller\AIController.java =====
+package com.esa.tech.controller;
+
+import com.esa.tech.service.AIService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/ai")
+@RequiredArgsConstructor
+public class AIController {
+
+    private final AIService aiService;
+
+    @PostMapping("/analyze")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    public ResponseEntity<AnalysisResult> analyzeDocument(
+            @RequestBody AnalysisRequest request,
+            @RequestHeader("Authorization") String token
+    ) {
+        AnalysisResult result = aiService.analyzeDocument(request, token);
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/models")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    public ResponseEntity<?> getAvailableModels() {
+        return ResponseEntity.ok(aiService.getAvailableModels());
+    }
+
+    @GetMapping("/health")
+    public ResponseEntity<?> checkAIHealth() {
+        return ResponseEntity.ok(aiService.checkHealth());
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\controller\AuthController.java =====
+package com.esa.tech.controller;
+
+import com.esa.tech.service.AuthenticationService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthenticationService authenticationService;
+
+    @PostMapping("/register")
+    public ResponseEntity<AuthenticationResponse> register(
+            @RequestBody RegisterRequest request
+    ) {
+        return ResponseEntity.ok(authenticationService.register(request));
+    }
+
+    @PostMapping("/authenticate")
+    public ResponseEntity<AuthenticationResponse> authenticate(
+            @RequestBody AuthenticationRequest request
+    ) {
+        return ResponseEntity.ok(authenticationService.authenticate(request));
+    }
+
+    @PostMapping("/refresh-token")
+    public ResponseEntity<AuthenticationResponse> refreshToken(
+            @RequestBody RefreshTokenRequest request
+    ) {
+        return ResponseEntity.ok(authenticationService.refreshToken(request));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        // In stateless JWT, client just discards token
+        return ResponseEntity.ok().build();
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\controller\DocumentController.java =====
+package com.esa.tech.controller;
+
+import com.esa.tech.model.Document;
+import com.esa.tech.model.User;
+import com.esa.tech.service.DocumentService;
+import com.esa.tech.service.MayanService;
+import com.esa.tech.service.AIService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/documents")
+@RequiredArgsConstructor
+public class DocumentController {
+
+    private final DocumentService documentService;
+    private final MayanService mayanService;
+    private final AIService aiService;
+
+    @GetMapping
+    public ResponseEntity<Page<Document>> getAllDocuments(
+            Pageable pageable,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(documentService.getAllDocuments(pageable, user));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<Page<Document>> searchDocuments(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) List<String> tags,
+            @RequestParam(required = false) String owner,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            Pageable pageable,
+            @AuthenticationPrincipal User user) {
+
+        Map<String, Object> filters = new HashMap<>();
+        if (type != null) filters.put("type", type);
+        if (tags != null) filters.put("tags", tags);
+        if (owner != null) filters.put("owner", owner);
+        if (startDate != null) filters.put("startDate", startDate);
+        if (endDate != null) filters.put("endDate", endDate);
+
+        return ResponseEntity.ok(documentService.searchDocuments(query, filters, pageable, user));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<Document> getDocumentById(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(documentService.getDocumentById(id, user));
+    }
+
+    @PostMapping("/upload")
+    public ResponseEntity<Document> uploadDocument(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("title") String title,
+            @RequestParam(required = false) String description,
+            @RequestParam(required = false) String documentType,
+            @RequestParam(required = false) List<String> tags,
+            @RequestParam(defaultValue = "INTERNAL") String confidentialityLevel,
+            @AuthenticationPrincipal User user) {
+
+        Document document = documentService.uploadDocument(
+                file, title, description, documentType, tags, confidentialityLevel, user);
+        return ResponseEntity.ok(document);
+    }
+
+    @GetMapping("/{id}/download")
+    public ResponseEntity<Resource> downloadDocument(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+
+        Resource resource = documentService.downloadDocument(id, user);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + resource.getFilename() + "\"")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(resource);
+    }
+
+    @GetMapping("/{id}/preview")
+    public ResponseEntity<Resource> previewDocument(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+
+        Resource resource = documentService.previewDocument(id, user);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(resource);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteDocument(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        documentService.deleteDocument(id, user);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/analyze")
+    public ResponseEntity<Map<String, String>> analyzeDocument(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+
+        documentService.triggerAIAnalysis(id, user);
+
+        return ResponseEntity.ok(Map.of(
+                "message", "AI analysis started for document " + id,
+                "status", "PROCESSING"
+        ));
+    }
+
+    @GetMapping("/{id}/analysis")
+    public ResponseEntity<?> getDocumentAnalysis(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(documentService.getDocumentAnalysis(id, user));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<Map<String, Object>> getDocumentStats(
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(documentService.getDocumentStats(user));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\controller\PublicController.java =====
+package com.esa.tech.controller;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/public")
+public class PublicController {
+
+    @GetMapping("/welcome")
+    public ResponseEntity<Map<String, String>> welcome() {
+        return ResponseEntity.ok(Map.of("message", "Welcome to Football Academy API"));
+    }
+
+    @GetMapping("/health")
+    public ResponseEntity<Map<String, String>> health() {
+        return ResponseEntity.ok(Map.of("status", "UP", "service", "Football Academy API"));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\controller\UserController.java =====
+package com.esa.tech.controller;
+
+import com.esa.tech.model.User;
+import com.esa.tech.service.UserService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/users")
+public class UserController {
+
+    private final UserService userService;
+
+    public UserController(UserService userService) {
+        this.userService = userService;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<User>> getAllUsers() {
+        return ResponseEntity.ok(userService.getAllUsers());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<User> getUserById(@PathVariable Long id) {
+        return ResponseEntity.ok(userService.getUserById(id));
+    }
+
+    @GetMapping("/profile")
+    public ResponseEntity<User> getProfile(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(userService.getUserProfile(user.getEmail()));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<User> updateUser(@PathVariable Long id, @RequestBody User userDetails) {
+        return ResponseEntity.ok(userService.updateUser(id, userDetails));
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
+        userService.deleteUser(id);
+        return ResponseEntity.noContent().build();
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\AnalysisRequest.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AnalysisRequest {
+    private String text;
+    private String documentType;
+    private Long documentId;
+    private String language;
+    private Map<String, Object> parameters;
+
+    @Builder.Default
+    private boolean extractSummary = true;
+
+    @Builder.Default
+    private boolean extractKeyPoints = true;
+
+    @Builder.Default
+    private boolean extractKeywords = true;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\AnalysisResult.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AnalysisResult {
+    private String summary;
+    private List<String> keyPoints;
+    private List<String> keywords;
+    private Map<String, Object> metadata;
+    private Double confidence;
+    private Long processingTimeMs;
+    private String modelUsed;
+    private boolean isFallback;
+
+    @Builder.Default
+    private String status = "success";
+
+    private String errorMessage;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\AuthenticationRequest.java =====
+package com.esa.tech.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AuthenticationRequest {
+    private String email;
+    private String password;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\AuthenticationResponse.java =====
+package com.esa.tech.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AuthenticationResponse {
+    @JsonProperty("access_token")
+    private String accessToken;
+
+    @JsonProperty("refresh_token")
+    private String refreshToken;
+
+    @JsonProperty("user_id")
+    private Long userId;
+
+    private String role;
+
+    @JsonProperty("token_type")
+    @Builder.Default
+    private String tokenType = "Bearer";
+
+    @JsonProperty("expires_in")
+    @Builder.Default
+    private Long expiresIn = 86400L; // 24 hours in seconds
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\DocumentRequest.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class DocumentRequest {
+    private String title;
+    private String description;
+    private String category;
+    private Map<String, String> metadata;
+    private List<String> tags;
+    private String base64Content; // For direct upload
+    private String fileUrl; // For URL upload
+    private String fileName;
+    private String mimeType;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\DocumentResponse.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class DocumentResponse {
+    private Long id;
+    private String title;
+    private String description;
+    private String category;
+    private String fileName;
+    private String mimeType;
+    private Long fileSize;
+    private String storagePath;
+    private String thumbnailUrl;
+    private String previewUrl;
+    private Map<String, String> metadata;
+    private List<String> tags;
+    private String ocrText;
+    private AnalysisResult analysis;
+    private Long uploadedBy;
+    private String uploadedByName;
+    private LocalDateTime uploadedAt;
+    private LocalDateTime updatedAt;
+    private boolean isPublic;
+    private List<PermissionResponse> permissions;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\ErrorResponse.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ErrorResponse {
+    private LocalDateTime timestamp;
+    private int status;
+    private String error;
+    private String message;
+    private String path;
+    private String requestId;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\PermissionResponse.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class PermissionResponse {
+    private Long id;
+    private Long userId;
+    private String userName;
+    private String userEmail;
+    private String permission; // READ, WRITE, DELETE, etc.
+    private LocalDateTime grantedAt;
+    private LocalDateTime expiresAt;
+    private boolean isActive;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\RefreshTokenRequest.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class RefreshTokenRequest {
+    private String refreshToken;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\RegisterRequest.java =====
+package com.esa.tech.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class RegisterRequest {
+    private String firstName;
+    private String lastName;
+    private String email;
+    private String password;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\UserResponse.java =====
+package com.esa.tech.dto;
+
+import com.esa.tech.model.Role;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class UserResponse {
+    private Long id;
+    private String firstName;
+    private String lastName;
+    private String email;
+    private Role role;
+    private boolean enabled;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\UserUpdateRequest.java =====
+package com.esa.tech.dto;
+
+import com.esa.tech.entity.Role;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class UserUpdateRequest {
+    private String firstName;
+    private String lastName;
+    private Role role;
+    private Boolean enabled;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\ValidationErrorResponse.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ValidationErrorResponse {
+    private String message;
+    private Map<String, String> errors;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\model\AIAnalysis.java =====
+package com.esa.tech.model;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import javax.swing.text.Document;
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Entity
+@Table(name = "ai_analysis")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class AIAnalysis {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @OneToOne
+    @JoinColumn(name = "document_id", nullable = false, unique = true)
+    private Document document;
+
+    @Column(columnDefinition = "TEXT")
+    private String summary;
+
+    @ElementCollection
+    @CollectionTable(name = "ai_keywords", joinColumns = @JoinColumn(name = "analysis_id"))
+    @Column(name = "keyword")
+    private List<String> keywords;
+
+    @Enumerated(EnumType.STRING)
+    private Sentiment sentiment;
+
+    @ElementCollection
+    @CollectionTable(name = "ai_entities", joinColumns = @JoinColumn(name = "analysis_id"))
+    private List<Entity> entities;
+
+    @Column
+    private Double confidenceScore;
+
+    @Column(nullable = false)
+    private Double processingTimeSeconds;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Status status = Status.PENDING;
+
+    @Column(nullable = false)
+    private String modelUsed;
+
+    @Column(columnDefinition = "TEXT")
+    private String rawResponse;
+
+    @Column(nullable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Column(nullable = false)
+    private LocalDateTime updatedAt = LocalDateTime.now();
+
+    @Embeddable
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Entity {
+        private String text;
+
+        @Enumerated(EnumType.STRING)
+        private EntityType type;
+
+        private Double confidence;
+    }
+
+    public enum EntityType {
+        PERSON, ORGANIZATION, LOCATION, DATE, EMAIL, PHONE, OTHER
+    }
+
+    public enum Sentiment {
+        POSITIVE, NEUTRAL, NEGATIVE
+    }
+
+    public enum Status {
+        PENDING, PROCESSING, COMPLETED, FAILED
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\model\Document.java =====
+package com.esa.tech.model;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Entity
+@Table(name = "documents")
+public class Document {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
+    private String title;
+
+    private String description;
+    private String category;
+
+    @Column(nullable = false)
+    private String fileName;
+
+    @Column(nullable = false)
+    private String mimeType;
+
+    @Column(nullable = false)
+    private Long fileSize;
+
+    @Column(nullable = false)
+    private String storagePath;
+
+    @Column(unique = true)
+    private String mayanDocumentId;
+
+    @ElementCollection
+    @CollectionTable(name = "document_tags", joinColumns = @JoinColumn(name = "document_id"))
+    @Column(name = "tag")
+    private List<String> tags;
+
+    @ElementCollection
+    @CollectionTable(name = "document_metadata", joinColumns = @JoinColumn(name = "document_id"))
+    @MapKeyColumn(name = "key")
+    @Column(name = "value")
+    private Map<String, String> metadata;
+
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String ocrText;
+
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String aiAnalysis;
+
+    @Column(nullable = false)
+    private Long uploadedBy;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private LocalDateTime uploadedAt = LocalDateTime.now();
+
+    private LocalDateTime updatedAt;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean isPublic = false;
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+
+    public void setIsPublic(boolean b) {
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\model\Role.java =====
+package com.esa.tech.model;
+
+public enum Role {
+    USER,
+    ADMIN,
+    AUDITOR,
+    GUEST
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\model\TemporaryAccess.java =====
+package com.esa.tech.model;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.attoparser.dom.Document;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "temporary_access")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class TemporaryAccess {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "document_id", nullable = false)
+    private Document document;
+
+    @Column(nullable = false)
+    private LocalDateTime startTime;
+
+    @Column(nullable = false)
+    private LocalDateTime endTime;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AccessLevel accessLevel = AccessLevel.READ;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Status status = Status.ACTIVE;
+
+    @Column(columnDefinition = "TEXT")
+    private String reason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "granted_by_id", nullable = false)
+    private User grantedBy;
+
+    @Column(nullable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    public boolean isActive() {
+        LocalDateTime now = LocalDateTime.now();
+        return status == Status.ACTIVE &&
+                now.isAfter(startTime) &&
+                now.isBefore(endTime);
+    }
+
+    public enum AccessLevel {
+        READ, READ_WRITE, FULL
+    }
+
+    public enum Status {
+        ACTIVE, EXPIRED, REVOKED
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\model\User.java =====
+package com.esa.tech.model;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Entity
+@Table(name = "users")
+public class User implements UserDetails {
+
+    public static Object Role;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
+    private String firstName;
+
+    @Column(nullable = false)
+    private String lastName;
+
+    @Column(unique = true, nullable = false)
+    private String email;
+
+    @Column(nullable = false)
+    private String password;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Role role;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean enabled = true;
+
+    @Column(name = "created_at")
+    @Builder.Default
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+
+    @Override
+    public Collection<? extends GrantedAuthority> getAuthorities() {
+        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+    }
+
+    @Override
+    public String getUsername() {
+        return email;
+    }
+
+    @Override
+    public boolean isAccountNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isAccountNonLocked() {
+        return true;
+    }
+
+    @Override
+    public boolean isCredentialsNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return enabled;
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\repository\AIAnalysisRepository.java =====
+package com.esa.tech.repository;
+
+import com.esa.tech.model.AIAnalysis;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+@Repository
+public interface AIAnalysisRepository extends JpaRepository<AIAnalysis, Long> {
+    Optional<AIAnalysis> findByDocument_Id(Long documentId);
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\repository\DocumentRepository.java =====
+package com.esa.tech.repository;
+
+import com.esa.tech.model.Document;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface DocumentRepository extends JpaRepository<Document, Long> {
+    List<Document> findByUploadedBy(Long userId);
+    List<Document> findByIsPublicTrue();
+    Optional<Document> findByMayanDocumentId(String mayanDocumentId);
+
+    @Query("SELECT d FROM Document d WHERE " +
+            "(:userId IS NULL OR d.uploadedBy = :userId) AND " +
+            "(:category IS NULL OR d.category = :category) AND " +
+            "(:searchTerm IS NULL OR LOWER(d.title) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR " +
+            "LOWER(d.description) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR " +
+            "LOWER(d.ocrText) LIKE LOWER(CONCAT('%', :searchTerm, '%')))")
+    List<Document> searchDocuments(
+            @Param("userId") Long userId,
+            @Param("category") String category,
+            @Param("searchTerm") String searchTerm
+    );
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\repository\UserRepository.java =====
+package com.esa.tech.repository;
+
+import com.esa.tech.model.User;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+@Repository
+public interface UserRepository extends JpaRepository<User, Long> {
+    Optional<User> findByEmail(String email);
+    boolean existsByEmail(String email);
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\security\CustomUserDetailsService.java =====
+package com.esa.tech.security;
+
+import com.esa.tech.repository.UserRepository;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.stereotype.Service;
+
+@Service
+public class CustomUserDetailsService implements UserDetailsService {
+
+    private final UserRepository userRepository;
+
+    public CustomUserDetailsService(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    @Override
+    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\security\JwtAuthenticationFilter.java =====
+package com.esa.tech.security;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.lang.NonNull;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+
+@Component
+@RequiredArgsConstructor
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private final JwtService jwtService;
+    private final UserDetailsService userDetailsService;
+
+    @Override
+    protected void doFilterInternal(
+            @NonNull HttpServletRequest request,
+            @NonNull HttpServletResponse response,
+            @NonNull FilterChain filterChain
+    ) throws ServletException, IOException {
+
+        final String authHeader = request.getHeader("Authorization");
+        final String jwt;
+        final String userEmail;
+
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        jwt = authHeader.substring(7);
+        userEmail = jwtService.extractUsername(jwt);
+
+        if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+            UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
+
+            if (jwtService.isTokenValid(jwt, userDetails)) {
+                UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                        userDetails,
+                        null,
+                        userDetails.getAuthorities()
+                );
+                authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(authToken);
+            }
+        }
+        filterChain.doFilter(request, response);
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\security\JwtService.java =====
+package com.esa.tech.security;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.stereotype.Service;
+
+import java.security.Key;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Function;
+
+@Service
+public class JwtService {
+
+    @Value("${application.security.jwt.secret-key}")
+    private String secretKey;
+
+    @Value("${application.security.jwt.expiration}")
+    private long jwtExpiration;
+
+    @Value("${application.security.jwt.refresh-token.expiration}")
+    private long refreshExpiration;
+
+    public String extractUsername(String token) {
+        return extractClaim(token, Claims::getSubject);
+    }
+
+    public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
+        final Claims claims = extractAllClaims(token);
+        return claimsResolver.apply(claims);
+    }
+
+    public String generateToken(UserDetails userDetails) {
+        return generateToken(new HashMap<>(), userDetails);
+    }
+
+    public String generateToken(Map<String, Object> extraClaims, UserDetails userDetails) {
+        return buildToken(extraClaims, userDetails, jwtExpiration);
+    }
+
+    public String generateRefreshToken(UserDetails userDetails) {
+        return buildToken(new HashMap<>(), userDetails, refreshExpiration);
+    }
+
+    private String buildToken(
+            Map<String, Object> extraClaims,
+            UserDetails userDetails,
+            long expiration
+    ) {
+        return Jwts
+                .builder()
+                .setClaims(extraClaims)
+                .setSubject(userDetails.getUsername())
+                .setIssuedAt(new Date(System.currentTimeMillis()))
+                .setExpiration(new Date(System.currentTimeMillis() + expiration))
+                .signWith(getSignInKey(), SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    public boolean isTokenValid(String token, UserDetails userDetails) {
+        final String username = extractUsername(token);
+        return (username.equals(userDetails.getUsername())) && !isTokenExpired(token);
+    }
+
+    private boolean isTokenExpired(String token) {
+        return extractExpiration(token).before(new Date());
+    }
+
+    private Date extractExpiration(String token) {
+        return extractClaim(token, Claims::getExpiration);
+    }
+
+    private Claims extractAllClaims(String token) {
+        return Jwts
+                .parserBuilder()
+                .setSigningKey(getSignInKey())
+                .build()
+                .parseClaimsJws(token)
+                .getBody();
+    }
+
+    private Key getSignInKey() {
+        byte[] keyBytes = Decoders.BASE64.decode(secretKey);
+        return Keys.hmacShaKeyFor(keyBytes);
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\AIService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.config.OllamaConfig;
+import com.esa.tech.model.AIAnalysis;
+import com.esa.tech.model.Document;
+import com.esa.tech.repository.AIAnalysisRepository;
+import com.esa.tech.repository.DocumentRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+
+@Service
+@Slf4j
+public class AIService {
+
+    @Autowired
+    private WebClient ollamaWebClient;
+
+    @Autowired
+    private OllamaConfig ollamaConfig;
+
+    @Autowired
+    private AIAnalysisRepository aiAnalysisRepository;
+
+    @Autowired
+    private DocumentRepository documentRepository;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Async
+    public CompletableFuture<AIAnalysis> analyzeDocument(Long documentId) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                Document document = documentRepository.findById(documentId)
+                        .orElseThrow(() -> new RuntimeException("Document not found: " + documentId));
+
+                // Get document content (text extracted from OCR)
+                String documentText = extractDocumentText(document);
+
+                if (documentText == null || documentText.trim().isEmpty()) {
+                    throw new RuntimeException("No text content available for analysis");
+                }
+
+                LocalDateTime startTime = LocalDateTime.now();
+
+                String prompt = createAnalysisPrompt(documentText);
+
+                Map<String, Object> request = new HashMap<>();
+                request.put("model", ollamaConfig.getDefaultModel());
+                request.put("prompt", prompt);
+                request.put("stream", false);
+                request.put("options", Map.of(
+                        "temperature", 0.1,
+                        "num_predict", 1000
+                ));
+
+                Map<String, Object> response = ollamaWebClient.post()
+                        .uri("/api/generate")
+                        .bodyValue(request)
+                        .retrieve()
+                        .bodyToMono(Map.class)
+                        .timeout(Duration.ofMillis(ollamaConfig.getTimeout()))
+                        .block();
+
+                if (response == null) {
+                    throw new RuntimeException("No response from AI service");
+                }
+
+                // Attempt to get textual content from the response
+                String aiResponse;
+                if (response.containsKey("response")) {
+                    aiResponse = Objects.toString(response.get("response"), "");
+                } else if (response.containsKey("text")) {
+                    aiResponse = Objects.toString(response.get("text"), "");
+                } else {
+                    aiResponse = response.toString();
+                }
+
+                double processingTime = 0.0;
+                if (response.containsKey("total_duration")) {
+                    try {
+                        processingTime = Double.parseDouble(response.getOrDefault("total_duration", 0).toString()) / 1_000_000_000.0;
+                    } catch (Exception ignored) { }
+                }
+
+                AIAnalysis analysis = parseAIResponse(aiResponse, document);
+                analysis.setProcessingTimeSeconds(processingTime);
+                analysis.setModelUsed(ollamaConfig.getDefaultModel());
+                analysis.setRawResponse(aiResponse);
+                analysis.setStatus(AIAnalysis.Status.COMPLETED);
+                analysis.setCreatedAt(LocalDateTime.now());
+                analysis.setUpdatedAt(LocalDateTime.now());
+
+                return aiAnalysisRepository.save(analysis);
+
+            } catch (Exception e) {
+                log.error("AI analysis failed for document {}", documentId, e);
+
+                AIAnalysis failedAnalysis = new AIAnalysis();
+                try {
+                    failedAnalysis.setDocument(documentRepository.findById(documentId).orElse(null));
+                } catch (Exception ignored) {}
+                failedAnalysis.setStatus(AIAnalysis.Status.FAILED);
+                failedAnalysis.setProcessingTimeSeconds(0.0);
+                failedAnalysis.setModelUsed(ollamaConfig.getDefaultModel());
+                failedAnalysis.setRawResponse("Error: " + e.getMessage());
+                failedAnalysis.setCreatedAt(LocalDateTime.now());
+                failedAnalysis.setUpdatedAt(LocalDateTime.now());
+
+                return aiAnalysisRepository.save(failedAnalysis);
+            }
+        });
+    }
+
+    private String extractDocumentText(Document document) {
+        if (document.getOcrText() != null && !document.getOcrText().isEmpty()) {
+            return document.getOcrText();
+        }
+        // fallback - short placeholder
+        return "Document content text extracted via OCR. Document title: " + document.getTitle();
+    }
+
+    private String createAnalysisPrompt(String documentText) {
+        String truncated = documentText.length() > 5000 ? documentText.substring(0, 5000) : documentText;
+        return """
+            Analyze the following document text and provide:
+            1. A concise summary (2-3 sentences)
+            2. 5-10 key keywords (comma-separated)
+            3. Sentiment analysis (POSITIVE, NEUTRAL, or NEGATIVE)
+            4. Important entities found (name, type, confidence)
+            
+            Format your response as JSON:
+            {
+                "summary": "summary text here",
+                "keywords": ["keyword1", "keyword2", ...],
+                "sentiment": "POSITIVE|NEUTRAL|NEGATIVE",
+                "entities": [
+                    {"text": "entity1", "type": "PERSON|ORGANIZATION|LOCATION|DATE|OTHER", "confidence": 0.95}
+                ]
+            }
+            
+            Document text:
+            """ + truncated;
+    }
+
+    private AIAnalysis parseAIResponse(String response, Document document) {
+        try {
+            JsonNode jsonNode = objectMapper.readTree(response);
+
+            AIAnalysis analysis = new AIAnalysis();
+            analysis.setDocument(document);
+
+            if (jsonNode.has("summary")) {
+                analysis.setSummary(jsonNode.get("summary").asText());
+            }
+
+            if (jsonNode.has("keywords")) {
+                List<String> keywords = new ArrayList<>();
+                jsonNode.get("keywords").forEach(node -> keywords.add(node.asText()));
+                analysis.setKeywords(keywords);
+            }
+
+            if (jsonNode.has("sentiment")) {
+                String sentiment = jsonNode.get("sentiment").asText();
+                analysis.setSentiment(AIAnalysis.Sentiment.valueOf(sentiment));
+            }
+
+            if (jsonNode.has("entities")) {
+                List<AIAnalysis.Entity> entities = new ArrayList<>();
+                jsonNode.get("entities").forEach(node -> {
+                    AIAnalysis.Entity entity = new AIAnalysis.Entity();
+                    entity.setText(node.get("text").asText());
+                    entity.setType(AIAnalysis.EntityType.valueOf(node.get("type").asText()));
+                    entity.setConfidence(node.has("confidence") ? node.get("confidence").asDouble() : 0.9);
+                    entities.add(entity);
+                });
+                analysis.setEntities(entities);
+            }
+
+            analysis.setConfidenceScore(0.85);
+
+            return analysis;
+
+        } catch (Exception e) {
+            log.warn("Failed to parse AI response as JSON, creating basic analysis", e);
+
+            AIAnalysis analysis = new AIAnalysis();
+            analysis.setDocument(document);
+            analysis.setSummary("AI analysis completed. Summary: This document contains relevant information about " + document.getTitle());
+            analysis.setKeywords(List.of("document", "analysis", "information"));
+            analysis.setSentiment(AIAnalysis.Sentiment.NEUTRAL);
+            analysis.setConfidenceScore(0.7);
+            analysis.setStatus(AIAnalysis.Status.COMPLETED);
+            return analysis;
+        }
+    }
+
+    public Mono<Map<String, Object>> generateSummary(String text) {
+        Map<String, Object> request = new HashMap<>();
+        request.put("model", ollamaConfig.getDefaultModel());
+        request.put("prompt", "Summarize the following text in 3 sentences:\n\n" + text);
+        request.put("stream", false);
+
+        return ollamaWebClient.post()
+                .uri("/api/generate")
+                .bodyValue(request)
+                .retrieve()
+                .bodyToMono(Map.class);
+    }
+
+    public Mono<Map<String, Object>> extractKeywords(String text) {
+        Map<String, Object> request = new HashMap<>();
+        request.put("model", ollamaConfig.getDefaultModel());
+        request.put("prompt", "Extract 10 key keywords from the following text. Return as comma-separated list:\n\n" + text);
+        request.put("stream", false);
+
+        return ollamaWebClient.post()
+                .uri("/api/generate")
+                .bodyValue(request)
+                .retrieve()
+                .bodyToMono(Map.class);
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\AuthenticationService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.repository.UserRepository;
+import com.esa.tech.security.JwtService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+@Service
+@RequiredArgsConstructor
+public class AuthenticationService {
+
+    private final UserRepository repository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final AuthenticationManager authenticationManager;
+
+    public AuthenticationResponse register(RegisterRequest request) {
+        var user = User.builder()
+                .firstName(request.getFirstName())
+                .lastName(request.getLastName())
+                .email(request.getEmail())
+                .password(passwordEncoder.encode(request.getPassword()))
+                .role(Role.USER)  // Default role
+                .build();
+        var savedUser = repository.save(user);
+        var jwtToken = jwtService.generateToken(savedUser);
+        var refreshToken = jwtService.generateRefreshToken(savedUser);
+
+        return AuthenticationResponse.builder()
+                .accessToken(jwtToken)
+                .refreshToken(refreshToken)
+                .userId(savedUser.getId())
+                .role(savedUser.getRole().name())
+                .build();
+    }
+
+    public AuthenticationResponse authenticate(AuthenticationRequest request) {
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                        request.getEmail(),
+                        request.getPassword()
+                )
+        );
+        var user = repository.findByEmail(request.getEmail())
+                .orElseThrow();
+        var jwtToken = jwtService.generateToken(user);
+        var refreshToken = jwtService.generateRefreshToken(user);
+
+        return AuthenticationResponse.builder()
+                .accessToken(jwtToken)
+                .refreshToken(refreshToken)
+                .userId(user.getId())
+                .role(user.getRole().name())
+                .build();
+    }
+
+    public AuthenticationResponse refreshToken(RefreshTokenRequest request) {
+        final String refreshToken = request.getRefreshToken();
+        final String userEmail = jwtService.extractUsername(refreshToken);
+
+        if (userEmail != null) {
+            var user = this.repository.findByEmail(userEmail)
+                    .orElseThrow();
+            if (jwtService.isTokenValid(refreshToken, user)) {
+                var accessToken = jwtService.generateToken(user);
+                return AuthenticationResponse.builder()
+                        .accessToken(accessToken)
+                        .refreshToken(refreshToken)
+                        .userId(user.getId())
+                        .role(user.getRole().name())
+                        .build();
+            }
+        }
+        throw new RuntimeException("Invalid refresh token");
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\AuthService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.model.User;
+import com.esa.tech.repository.UserRepository;
+import com.esa.tech.security.JwtService;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@Service
+public class AuthService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final AuthenticationManager authenticationManager;
+
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
+                       JwtService jwtService, AuthenticationManager authenticationManager) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.authenticationManager = authenticationManager;
+    }
+
+    public Map<String, Object> register(User request) {
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new RuntimeException("Email already exists");
+        }
+
+        User user = new User();
+        user.setName(request.getName()); // Utilisez getName() au lieu de getFirstName()/getLastName()
+        user.setEmail(request.getEmail());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+
+        // Utilisez le rôle de la requête ou USER par défaut
+        user.setRole(request.getRole() != null ? request.getRole() : User.Role.USER);
+
+        User savedUser = userRepository.save(user);
+
+        // Passez l'objet User (qui implémente UserDetails) au JwtService
+        String jwtToken = jwtService.generateToken(savedUser);
+        String refreshToken = jwtService.generateRefreshToken(savedUser);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("user", savedUser);
+        response.put("accessToken", jwtToken);
+        response.put("refreshToken", refreshToken);
+
+        return response;
+    }
+
+    public Map<String, Object> authenticate(String email, String password) {
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(email, password)
+        );
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        // Passez l'objet User (qui implémente UserDetails) au JwtService
+        String jwtToken = jwtService.generateToken(user);
+        String refreshToken = jwtService.generateRefreshToken(user);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("user", user);
+        response.put("accessToken", jwtToken);
+        response.put("refreshToken", refreshToken);
+
+        return response;
+    }
+
+    public Map<String, String> refreshToken(String refreshToken) {
+        String userEmail = jwtService.extractUsername(refreshToken);
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        // Vérifiez le token avec l'objet User (qui implémente UserDetails)
+        if (!jwtService.isTokenValid(refreshToken, user)) {
+            throw new RuntimeException("Invalid refresh token");
+        }
+
+        String newAccessToken = jwtService.generateToken(user);
+
+        Map<String, String> tokens = new HashMap<>();
+        tokens.put("accessToken", newAccessToken);
+
+        return tokens;
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\DocumentService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.model.Document;
+import com.esa.tech.model.User;
+import com.esa.tech.repository.DocumentRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.data.domain.*;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@Service
+@RequiredArgsConstructor
+public class DocumentService {
+
+    private final DocumentRepository documentRepository;
+    private final AIService aiService;
+
+    private final Path storageRoot = Paths.get("uploads");
+
+    public Page<Document> getAllDocuments(Pageable pageable, User user) {
+        if (user != null && user.getRole() != null && user.getRole().name().equals("ADMIN")) {
+            return documentRepository.findAll(pageable);
+        }
+        // for non-admin, return their documents and public ones
+        List<Document> docs = documentRepository.findByUploadedBy(user.getId());
+        return new PageImpl<>(docs, pageable, docs.size());
+    }
+
+    public Page<Document> searchDocuments(String query, Map<String, Object> filters, Pageable pageable, User user) {
+        // Simple adapter: call repository.searchDocuments (returns List)
+        Long userId = user != null ? user.getId() : null;
+        String category = (String) filters.getOrDefault("type", null);
+        List<Document> list = documentRepository.searchDocuments(userId, category, query);
+        return new PageImpl<>(list, pageable, list.size());
+    }
+
+    public Document getDocumentById(Long id, User user) {
+        return documentRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Document not found with id: " + id));
+    }
+
+    public Document uploadDocument(MultipartFile file,
+                                   String title,
+                                   String description,
+                                   String documentType,
+                                   List<String> tags,
+                                   String confidentialityLevel,
+                                   User user) {
+        try {
+            if (!Files.exists(storageRoot)) Files.createDirectories(storageRoot);
+
+            String filename = System.currentTimeMillis() + "_" + Paths.get(file.getOriginalFilename()).getFileName().toString();
+            Path target = storageRoot.resolve(filename);
+            Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
+
+            Document doc = new Document();
+            doc.setTitle(title);
+            doc.setDescription(description);
+            doc.setCategory(documentType);
+            doc.setFileName(filename);
+            doc.setMimeType(file.getContentType() != null ? file.getContentType() : "application/octet-stream");
+            doc.setFileSize(file.getSize());
+            doc.setStoragePath(target.toAbsolutePath().toString());
+            doc.setTags(tags);
+            doc.setUploadedBy(user != null ? user.getId() : 0L);
+            doc.setUploadedAt(LocalDateTime.now());
+            doc.setIsPublic(false);
+
+            return documentRepository.save(doc);
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to store file", e);
+        }
+    }
+
+    public Resource downloadDocument(Long id, User user) {
+        Document doc = getDocumentById(id, user);
+        try {
+            byte[] bytes = Files.readAllBytes(Paths.get(doc.getStoragePath()));
+            return new ByteArrayResource(bytes) {
+                @Override
+                public String getFilename() {
+                    return doc.getFileName();
+                }
+            };
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to read file", e);
+        }
+    }
+
+    public Resource previewDocument(Long id, User user) {
+        // same as download for now; client can render
+        return downloadDocument(id, user);
+    }
+
+    public void deleteDocument(Long id, User user) {
+        Document doc = getDocumentById(id, user);
+        try {
+            Files.deleteIfExists(Paths.get(doc.getStoragePath()));
+        } catch (IOException e) {
+            // log but continue to delete DB record
+        }
+        documentRepository.delete(doc);
+    }
+
+    public void triggerAIAnalysis(Long id, User user) {
+        // async fire-and-forget
+        aiService.analyzeDocument(id);
+    }
+
+    public Object getDocumentAnalysis(Long id, User user) {
+        Document doc = getDocumentById(id, user);
+        // simple: return stored aiAnalysis text or a placeholder
+        if (doc.getAiAnalysis() != null) return doc.getAiAnalysis();
+        return Map.of("status", "NOT_AVAILABLE");
+    }
+
+    public Map<String, Object> getDocumentStats(User user) {
+        long total = documentRepository.count();
+        long byUser = user != null ? documentRepository.findByUploadedBy(user.getId()).size() : 0;
+        return Map.of(
+                "totalDocuments", total,
+                "yourDocuments", byUser
+        );
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\MayanService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.config.MayanConfig;
+import com.esa.tech.model.User;
+import lombok.extern.slf4j.Slf4j;
+import org.attoparser.dom.Document;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@Service
+@Slf4j
+public class MayanService {
+
+    @Autowired
+    private WebClient mayanWebClient;
+
+    @Autowired
+    private MayanConfig mayanConfig;
+
+    public Mono<Map<String, Object>> uploadToMayan(Resource fileResource,
+                                                   String filename,
+                                                   Document document,
+                                                   User user) {
+
+        Map<String, Object> formData = new HashMap<>();
+        formData.put("document_type", getDocumentTypeId(document.getDocumentType()));
+        formData.put("label", document.getTitle());
+        formData.put("description", document.getDescription());
+        formData.put("language", "fra");
+
+        return mayanWebClient.post()
+                .uri("/api/documents/documents/")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(BodyInserters.fromMultipartData("file", fileResource)
+                        .with("document_type", getDocumentTypeId(document.getDocumentType()))
+                        .with("label", document.getTitle())
+                        .with("description", document.getDescription())
+                        .with("language", "fra"))
+                .retrieve()
+                .bodyToMono(Map.class)
+                .doOnSuccess(response -> {
+                    log.info("Document uploaded to Mayan EDMS: {}", response);
+                })
+                .doOnError(error -> {
+                    log.error("Failed to upload document to Mayan EDMS", error);
+                });
+    }
+
+    public Mono<Resource> downloadFromMayan(Long mayanDocumentId) {
+        return mayanWebClient.get()
+                .uri("/api/documents/documents/{id}/download/", mayanDocumentId)
+                .retrieve()
+                .bodyToMono(ByteArrayResource.class)
+                .map(byteArrayResource -> (Resource) byteArrayResource);
+    }
+
+    public Mono<Map<String, Object>> getDocumentMetadata(Long mayanDocumentId) {
+        return mayanWebClient.get()
+                .uri("/api/documents/documents/{id}/", mayanDocumentId)
+                .retrieve()
+                .bodyToMono(Map.class);
+    }
+
+    public Mono<Map<String, Object>> searchDocuments(String query, Map<String, String> filters) {
+        return mayanWebClient.get()
+                .uri(uriBuilder -> {
+                    var builder = uriBuilder.path("/api/search/documents/");
+                    if (query != null && !query.isEmpty()) {
+                        builder.queryParam("q", query);
+                    }
+                    filters.forEach(builder::queryParam);
+                    return builder.build();
+                })
+                .retrieve()
+                .bodyToMono(Map.class);
+    }
+
+    public Mono<Map<String, Object>> triggerOCR(Long mayanDocumentId) {
+        return mayanWebClient.post()
+                .uri("/api/ocr/documents/{id}/submit/", mayanDocumentId)
+                .retrieve()
+                .bodyToMono(Map.class);
+    }
+
+    private String getDocumentTypeId(String documentType) {
+        // Map your document types to Mayan document type IDs
+        Map<String, String> typeMapping = new HashMap<>();
+        typeMapping.put("PDF", "1");
+        typeMapping.put("IMAGE", "2");
+        typeMapping.put("DOCX", "3");
+        typeMapping.put("XLSX", "4");
+        typeMapping.put("PPTX", "5");
+        typeMapping.put("TXT", "6");
+        typeMapping.put("CSV", "7");
+
+        return typeMapping.getOrDefault(documentType.toUpperCase(), "1");
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\UserDetailsServiceImpl.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.stereotype.Service;
+
+@Service
+@RequiredArgsConstructor
+public class UserDetailsServiceImpl implements UserDetailsService {
+
+    private final UserRepository userRepository;
+
+    @Override
+    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\UserService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.model.User;
+import com.esa.tech.repository.UserRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class UserService {
+
+    private final UserRepository userRepository;
+
+    public UserService(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    public List<User> getAllUsers() {
+        return userRepository.findAll();
+    }
+
+    public User getUserById(Long id) {
+        return userRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+    }
+
+    public User updateUser(Long id, User userDetails) {
+        User user = getUserById(id);
+
+        user.setName(userDetails.getName());
+        user.setEmail(userDetails.getEmail());
+
+        return userRepository.save(user);
+    }
+
+    public void deleteUser(Long id) {
+        User user = getUserById(id);
+        userRepository.delete(user);
+    }
+
+    public User getUserProfile(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\resources\application.properties =====
+# Application
+spring.application.name=esa-tech-backend
+server.port=8081
+
+# Database
+spring.datasource.url=jdbc:mysql://localhost:3306/esa_tech_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC
+spring.datasource.username=root
+spring.datasource.password=root123
+spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
+
+# JPA
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MySQL8Dialect
+spring.jpa.properties.hibernate.format_sql=true
+spring.jpa.properties.hibernate.jdbc.batch_size=20
+
+# JWT
+jwt.secret=thgvbhyjkfghjklmlkjhgfghjklmljfghjklmlkhgff
+jwt.expiration=86400000
+jwt.refresh.expiration=604800000
+
+# Mayan EDMS
+mayan.edms.url=http://localhost:8000
+mayan.edms.username=admin
+mayan.edms.password=admin
+
+# Ollama AI
+ollama.url=http://localhost:11434
+ollama.model=llama3.2
+ollama.timeout=120000
+
+# File Upload
+spring.servlet.multipart.max-file-size=50MB
+spring.servlet.multipart.max-request-size=50MB
+
+# CORS
+cors.allowed-origins=http://localhost:5173,http://localhost:3000
+cors.allowed-methods=GET,POST,PUT,DELETE,OPTIONS
+cors.allowed-headers=*
+cors.allow-credentials=true
+
+# Logging
+logging.level.com.esa.tech=DEBUG
+logging.level.org.springframework.security=INFO
+logging.level.org.hibernate.SQL=DEBUG
+logging.level.org.hibernate.type.descriptor.sql.BasicBinder=TRACE
+
+# OIDC/SSO (Optional)
+oidc.enabled=false
+oidc.client-id=
+oidc.client-secret=
+oidc.issuer-uri=
+oidc.redirect-uri=http://localhost:8081/login/oauth2/code/oidc
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\test\java\com\esa\tech\Demo6ApplicationTests.java =====
+package com.esa.tech;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class Demo6ApplicationTests {
+
+	@Test
+	void contextLoads() {
+	}
+
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\Demo6Application.java =====
+package com.esa.tech;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class Demo6Application {
+
+    public static void main(String[] args) {
+        SpringApplication.run(Demo6Application.class, args);
+    }
+
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\config\DataInitializer.java =====
+package com.esa.tech.config;
+
+import com.esa.tech.model.User;
+import com.esa.tech.repository.UserRepository;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class DataInitializer implements CommandLineRunner {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public DataInitializer(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Override
+    public void run(String... args) throws Exception {
+        initializeAdminUser();
+        initializeTestUser();
+    }
+
+    private void initializeAdminUser() {
+        if (userRepository.findByEmail("admin@football.com").isEmpty()) {
+            User admin = User.builder()
+                    .name("Admin User")
+                    .email("admin@football.com")
+                    .password(passwordEncoder.encode("admin123"))
+                    .role(com.esa.tech.model.Role.ADMIN)
+                    .build();
+
+            userRepository.save(admin);
+            System.out.println("Created admin user: admin@football.com / admin123");
+        }
+    }
+
+    private void initializeTestUser() {
+        if (userRepository.findByEmail("user@football.com").isEmpty()) {
+            User user = User.builder()
+                    .name("Test User")
+                    .email("user@football.com")
+                    .password(passwordEncoder.encode("user123"))
+                    .role(com.esa.tech.model.Role.USER)
+                    .build();
+
+            userRepository.save(user);
+            System.out.println("Created test user: user@football.com / user123");
+        }
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\config\GlobalExceptionHandler.java =====
+package com.esa.tech.config;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.Map;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(BadCredentialsException.class)
+    public ResponseEntity<Map<String, String>> handleBadCredentials(BadCredentialsException e) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("error", "Invalid email or password"));
+    }
+
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<Map<String, String>> handleRuntimeException(RuntimeException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, String>> handleGenericException(Exception e) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Map.of("error", "Internal server error: " + e.getMessage()));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\config\MayanConfig.java =====
+package com.esa.tech.config;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.reactive.function.client.WebClient;
+
+@Configuration
+public class MayanConfig {
+
+    @Value("${mayan.edms.url:http://mayan-edms:8000}")
+    private String mayanBaseUrl;
+
+    @Value("${mayan.edms.username:admin}")
+    private String mayanUsername;
+
+    @Value("${mayan.edms.password:admin}")
+    private String mayanPassword;
+
+    @Bean
+    public WebClient mayanWebClient() {
+        return WebClient.builder()
+                .baseUrl(mayanBaseUrl)
+                .defaultHeaders(headers -> {
+                    String auth = mayanUsername + ":" + mayanPassword;
+                    String encodedAuth = java.util.Base64.getEncoder()
+                            .encodeToString(auth.getBytes());
+                    headers.set("Authorization", "Basic " + encodedAuth);
+                })
+                .build();
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\config\OllamaConfig.java =====
+package com.esa.tech.config;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.reactive.function.client.WebClient;
+
+@Configuration
+public class OllamaConfig {
+
+    @Value("${ollama.url:http://ollama:11434}")
+    private String ollamaBaseUrl;
+
+    @Value("${ollama.model:llama3.2}")
+    private String defaultModel;
+
+    @Value("${ollama.timeout:120000}")
+    private int timeout;
+
+    @Bean
+    public WebClient ollamaWebClient() {
+        return WebClient.builder()
+                .baseUrl(ollamaBaseUrl)
+                .build();
+    }
+
+    public String getDefaultModel() {
+        return defaultModel;
+    }
+
+    public int getTimeout() {
+        return timeout;
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\config\SecurityConfig.java =====
+package com.esa.tech.config;
+
+import com.esa.tech.security.JwtAuthenticationFilter;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.Arrays;
+
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+public class SecurityConfig {
+
+    private final JwtAuthenticationFilter jwtAuthFilter;
+    private final UserDetailsService userDetailsService;
+
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter,
+                          UserDetailsService userDetailsService) {
+        this.jwtAuthFilter = jwtAuthFilter;
+        this.userDetailsService = userDetailsService;
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(
+                                "/api/auth/**",
+                                "/api/public/**",
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**",
+                                "/actuator/health",
+                                "/api/documents/webhook/**",
+                                "/ws/**"
+                        ).permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/documents/upload").hasAnyRole("ADMIN", "USER")
+                        .requestMatchers("/api/ai/**").hasAnyRole("ADMIN", "USER")
+                        .requestMatchers("/api/mayan/**").hasAnyRole("ADMIN", "USER")
+                        .anyRequest().authenticated()
+                )
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authenticationProvider(authenticationProvider())
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(Arrays.asList(
+                "http://localhost:5173",
+                "http://localhost:3000",
+                "http://localhost:8080",
+                "http://localhost:8000"
+        ));
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
+        configuration.setAllowedHeaders(Arrays.asList("*"));
+        configuration.setAllowCredentials(true);
+        configuration.setExposedHeaders(Arrays.asList("Authorization", "Content-Disposition"));
+        configuration.setMaxAge(3600L);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
+    }
+
+    @Bean
+    public AuthenticationProvider authenticationProvider() {
+        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
+        authProvider.setUserDetailsService(userDetailsService);
+        authProvider.setPasswordEncoder(passwordEncoder());
+        return authProvider;
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration config)
+            throws Exception {
+        return config.getAuthenticationManager();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\controller\AIController.java =====
+package com.esa.tech.controller;
+
+import com.esa.tech.service.AIService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/ai")
+@RequiredArgsConstructor
+public class AIController {
+
+    private final AIService aiService;
+
+    @PostMapping("/analyze")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    public ResponseEntity<AnalysisResult> analyzeDocument(
+            @RequestBody AnalysisRequest request,
+            @RequestHeader("Authorization") String token
+    ) {
+        AnalysisResult result = aiService.analyzeDocument(request, token);
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/models")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    public ResponseEntity<?> getAvailableModels() {
+        return ResponseEntity.ok(aiService.getAvailableModels());
+    }
+
+    @GetMapping("/health")
+    public ResponseEntity<?> checkAIHealth() {
+        return ResponseEntity.ok(aiService.checkHealth());
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\controller\AuthController.java =====
+package com.esa.tech.controller;
+
+import com.esa.tech.dto.*;
+import com.esa.tech.service.AuthenticationService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthenticationService authenticationService;
+
+    @PostMapping("/register")
+    public ResponseEntity<AuthenticationResponse> register(
+            @RequestBody RegisterRequest request
+    ) {
+        return ResponseEntity.ok(authenticationService.register(request));
+    }
+
+    @PostMapping("/authenticate")
+    public ResponseEntity<AuthenticationResponse> authenticate(
+            @RequestBody AuthenticationRequest request
+    ) {
+        return ResponseEntity.ok(authenticationService.authenticate(request));
+    }
+
+    @PostMapping("/refresh-token")
+    public ResponseEntity<AuthenticationResponse> refreshToken(
+            @RequestBody RefreshTokenRequest request
+    ) {
+        return ResponseEntity.ok(authenticationService.refreshToken(request));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        return ResponseEntity.ok().build();
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\controller\DocumentController.java =====
+package com.esa.tech.controller;
+
+import com.esa.tech.model.Document;
+import com.esa.tech.model.User;
+import com.esa.tech.service.DocumentService;
+import com.esa.tech.service.MayanService;
+import com.esa.tech.service.AIService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/documents")
+@RequiredArgsConstructor
+public class DocumentController {
+
+    private final DocumentService documentService;
+    private final MayanService mayanService;
+    private final AIService aiService;
+
+    @GetMapping
+    public ResponseEntity<Page<Document>> getAllDocuments(
+            Pageable pageable,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(documentService.getAllDocuments(pageable, user));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<Page<Document>> searchDocuments(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) List<String> tags,
+            @RequestParam(required = false) String owner,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
+            Pageable pageable,
+            @AuthenticationPrincipal User user) {
+
+        Map<String, Object> filters = new HashMap<>();
+        if (type != null) filters.put("type", type);
+        if (tags != null) filters.put("tags", tags);
+        if (owner != null) filters.put("owner", owner);
+        if (startDate != null) filters.put("startDate", startDate);
+        if (endDate != null) filters.put("endDate", endDate);
+
+        return ResponseEntity.ok(documentService.searchDocuments(query, filters, pageable, user));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<Document> getDocumentById(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(documentService.getDocumentById(id, user));
+    }
+
+    @PostMapping("/upload")
+    public ResponseEntity<Document> uploadDocument(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("title") String title,
+            @RequestParam(required = false) String description,
+            @RequestParam(required = false) String documentType,
+            @RequestParam(required = false) List<String> tags,
+            @RequestParam(defaultValue = "INTERNAL") String confidentialityLevel,
+            @AuthenticationPrincipal User user) {
+
+        Document document = documentService.uploadDocument(
+                file, title, description, documentType, tags, confidentialityLevel, user);
+        return ResponseEntity.ok(document);
+    }
+
+    @GetMapping("/{id}/download")
+    public ResponseEntity<Resource> downloadDocument(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+
+        Resource resource = documentService.downloadDocument(id, user);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + resource.getFilename() + "\"")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(resource);
+    }
+
+    @GetMapping("/{id}/preview")
+    public ResponseEntity<Resource> previewDocument(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+
+        Resource resource = documentService.previewDocument(id, user);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(resource);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteDocument(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        documentService.deleteDocument(id, user);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/analyze")
+    public ResponseEntity<Map<String, String>> analyzeDocument(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+
+        documentService.triggerAIAnalysis(id, user);
+
+        return ResponseEntity.ok(Map.of(
+                "message", "AI analysis started for document " + id,
+                "status", "PROCESSING"
+        ));
+    }
+
+    @GetMapping("/{id}/analysis")
+    public ResponseEntity<?> getDocumentAnalysis(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(documentService.getDocumentAnalysis(id, user));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<Map<String, Object>> getDocumentStats(
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(documentService.getDocumentStats(user));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\controller\PublicController.java =====
+package com.esa.tech.controller;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/public")
+public class PublicController {
+
+    @GetMapping("/welcome")
+    public ResponseEntity<Map<String, String>> welcome() {
+        return ResponseEntity.ok(Map.of("message", "Welcome to Football Academy API"));
+    }
+
+    @GetMapping("/health")
+    public ResponseEntity<Map<String, String>> health() {
+        return ResponseEntity.ok(Map.of("status", "UP", "service", "Football Academy API"));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\controller\UserController.java =====
+package com.esa.tech.controller;
+
+import com.esa.tech.model.User;
+import com.esa.tech.service.UserService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/users")
+public class UserController {
+
+    private final UserService userService;
+
+    public UserController(UserService userService) {
+        this.userService = userService;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<User>> getAllUsers() {
+        return ResponseEntity.ok(userService.getAllUsers());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<User> getUserById(@PathVariable Long id) {
+        return ResponseEntity.ok(userService.getUserById(id));
+    }
+
+    @GetMapping("/profile")
+    public ResponseEntity<User> getProfile(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(userService.getUserProfile(user.getEmail()));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<User> updateUser(@PathVariable Long id, @RequestBody User userDetails) {
+        return ResponseEntity.ok(userService.updateUser(id, userDetails));
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
+        userService.deleteUser(id);
+        return ResponseEntity.noContent().build();
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\AnalysisRequest.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AnalysisRequest {
+    private String text;
+    private String documentType;
+    private Long documentId;
+    private String language;
+    private Map<String, Object> parameters;
+
+    @Builder.Default
+    private boolean extractSummary = true;
+
+    @Builder.Default
+    private boolean extractKeyPoints = true;
+
+    @Builder.Default
+    private boolean extractKeywords = true;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\AnalysisResult.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AnalysisResult {
+    private String summary;
+    private List<String> keyPoints;
+    private List<String> keywords;
+    private Map<String, Object> metadata;
+    private Double confidence;
+    private Long processingTimeMs;
+    private String modelUsed;
+    private boolean isFallback;
+
+    @Builder.Default
+    private String status = "success";
+
+    private String errorMessage;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\AuthenticationRequest.java =====
+package com.esa.tech.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AuthenticationRequest {
+    private String email;
+    private String password;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\AuthenticationResponse.java =====
+package com.esa.tech.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AuthenticationResponse {
+    @JsonProperty("access_token")
+    private String accessToken;
+
+    @JsonProperty("refresh_token")
+    private String refreshToken;
+
+    @JsonProperty("user_id")
+    private Long userId;
+
+    private String role;
+
+    @JsonProperty("token_type")
+    @Builder.Default
+    private String tokenType = "Bearer";
+
+    @JsonProperty("expires_in")
+    @Builder.Default
+    private Long expiresIn = 86400L; // 24 hours in seconds
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\DocumentRequest.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class DocumentRequest {
+    private String title;
+    private String description;
+    private String category;
+    private Map<String, String> metadata;
+    private List<String> tags;
+    private String base64Content; // For direct upload
+    private String fileUrl; // For URL upload
+    private String fileName;
+    private String mimeType;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\DocumentResponse.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class DocumentResponse {
+    private Long id;
+    private String title;
+    private String description;
+    private String category;
+    private String fileName;
+    private String mimeType;
+    private Long fileSize;
+    private String storagePath;
+    private String thumbnailUrl;
+    private String previewUrl;
+    private Map<String, String> metadata;
+    private List<String> tags;
+    private String ocrText;
+    private AnalysisResult analysis;
+    private Long uploadedBy;
+    private String uploadedByName;
+    private LocalDateTime uploadedAt;
+    private LocalDateTime updatedAt;
+    private boolean isPublic;
+    private List<PermissionResponse> permissions;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\ErrorResponse.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ErrorResponse {
+    private LocalDateTime timestamp;
+    private int status;
+    private String error;
+    private String message;
+    private String path;
+    private String requestId;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\PermissionResponse.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class PermissionResponse {
+    private Long id;
+    private Long userId;
+    private String userName;
+    private String userEmail;
+    private String permission; // READ, WRITE, DELETE, etc.
+    private LocalDateTime grantedAt;
+    private LocalDateTime expiresAt;
+    private boolean isActive;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\RefreshTokenRequest.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class RefreshTokenRequest {
+    private String refreshToken;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\RegisterRequest.java =====
+package com.esa.tech.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class RegisterRequest {
+    private String firstName;
+    private String lastName;
+    private String email;
+    private String password;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\UserResponse.java =====
+package com.esa.tech.dto;
+
+import com.esa.tech.model.Role; // Changed from com.esa.tech.entity.Role
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class UserResponse {
+    private Long id;
+    private String name; // Changed from firstName/lastName
+    private String email;
+    private Role role;
+    private boolean enabled;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\UserUpdateRequest.java =====
+package com.esa.tech.dto;
+
+import com.esa.tech.entity.Role;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class UserUpdateRequest {
+    private String firstName;
+    private String lastName;
+    private Role role;
+    private Boolean enabled;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\dto\ValidationErrorResponse.java =====
+package com.esa.tech.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ValidationErrorResponse {
+    private String message;
+    private Map<String, String> errors;
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\model\AIAnalysis.java =====
+package com.esa.tech.model;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import javax.swing.text.Document;
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Entity
+@Table(name = "ai_analysis")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class AIAnalysis {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @OneToOne
+    @JoinColumn(name = "document_id", nullable = false, unique = true)
+    private Document document;
+
+    @Column(columnDefinition = "TEXT")
+    private String summary;
+
+    @ElementCollection
+    @CollectionTable(name = "ai_keywords", joinColumns = @JoinColumn(name = "analysis_id"))
+    @Column(name = "keyword")
+    private List<String> keywords;
+
+    @Enumerated(EnumType.STRING)
+    private Sentiment sentiment;
+
+    @ElementCollection
+    @CollectionTable(name = "ai_entities", joinColumns = @JoinColumn(name = "analysis_id"))
+    private List<Entity> entities;
+
+    @Column
+    private Double confidenceScore;
+
+    @Column(nullable = false)
+    private Double processingTimeSeconds;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Status status = Status.PENDING;
+
+    @Column(nullable = false)
+    private String modelUsed;
+
+    @Column(columnDefinition = "TEXT")
+    private String rawResponse;
+
+    @Column(nullable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Column(nullable = false)
+    private LocalDateTime updatedAt = LocalDateTime.now();
+
+    @Embeddable
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Entity {
+        private String text;
+
+        @Enumerated(EnumType.STRING)
+        private EntityType type;
+
+        private Double confidence;
+    }
+
+    public enum EntityType {
+        PERSON, ORGANIZATION, LOCATION, DATE, EMAIL, PHONE, OTHER
+    }
+
+    public enum Sentiment {
+        POSITIVE, NEUTRAL, NEGATIVE
+    }
+
+    public enum Status {
+        PENDING, PROCESSING, COMPLETED, FAILED
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\model\Document.java =====
+package com.esa.tech.model;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Entity
+@Table(name = "documents")
+public class Document {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
+    private String title;
+
+    private String description;
+    private String category;
+
+    @Column(nullable = false)
+    private String fileName;
+
+    @Column(nullable = false)
+    private String mimeType;
+
+    @Column(nullable = false)
+    private Long fileSize;
+
+    @Column(nullable = false)
+    private String storagePath;
+
+    @Column(unique = true)
+    private String mayanDocumentId;
+
+    @ElementCollection
+    @CollectionTable(name = "document_tags", joinColumns = @JoinColumn(name = "document_id"))
+    @Column(name = "tag")
+    private List<String> tags;
+
+    @ElementCollection
+    @CollectionTable(name = "document_metadata", joinColumns = @JoinColumn(name = "document_id"))
+    @MapKeyColumn(name = "key")
+    @Column(name = "value")
+    private Map<String, String> metadata;
+
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String ocrText;
+
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String aiAnalysis;
+
+    @Column(nullable = false)
+    private Long uploadedBy;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private LocalDateTime uploadedAt = LocalDateTime.now();
+
+    private LocalDateTime updatedAt;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean isPublic = false;
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+
+    public void setIsPublic(boolean b) {
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\model\Role.java =====
+package com.esa.tech.model;
+
+public enum Role {
+    USER,
+    ADMIN,
+    AUDITOR,
+    GUEST
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\model\TemporaryAccess.java =====
+package com.esa.tech.model;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.attoparser.dom.Document;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "temporary_access")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class TemporaryAccess {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "document_id", nullable = false)
+    private Document document;
+
+    @Column(nullable = false)
+    private LocalDateTime startTime;
+
+    @Column(nullable = false)
+    private LocalDateTime endTime;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AccessLevel accessLevel = AccessLevel.READ;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Status status = Status.ACTIVE;
+
+    @Column(columnDefinition = "TEXT")
+    private String reason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "granted_by_id", nullable = false)
+    private User grantedBy;
+
+    @Column(nullable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    public boolean isActive() {
+        LocalDateTime now = LocalDateTime.now();
+        return status == Status.ACTIVE &&
+                now.isAfter(startTime) &&
+                now.isBefore(endTime);
+    }
+
+    public enum AccessLevel {
+        READ, READ_WRITE, FULL
+    }
+
+    public enum Status {
+        ACTIVE, EXPIRED, REVOKED
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\model\User.java =====
+package com.esa.tech.model;
+
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Entity
+@Table(name = "users")
+public class User implements UserDetails {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
+    private String name; // Changed from firstName/lastName to match DataInitializer
+
+    @Column(unique = true, nullable = false)
+    private String email;
+
+    @Column(nullable = false)
+    private String password;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Role role;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean enabled = true;
+
+    @Column(name = "created_at")
+    @Builder.Default
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+
+    @Override
+    public Collection<? extends GrantedAuthority> getAuthorities() {
+        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+    }
+
+    @Override
+    public String getUsername() {
+        return email;
+    }
+
+    @Override
+    public boolean isAccountNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isAccountNonLocked() {
+        return true;
+    }
+
+    @Override
+    public boolean isCredentialsNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return enabled;
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\repository\AIAnalysisRepository.java =====
+package com.esa.tech.repository;
+
+import com.esa.tech.model.AIAnalysis;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+@Repository
+public interface AIAnalysisRepository extends JpaRepository<AIAnalysis, Long> {
+    Optional<AIAnalysis> findByDocument_Id(Long documentId);
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\repository\DocumentRepository.java =====
+package com.esa.tech.repository;
+
+import com.esa.tech.model.Document;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface DocumentRepository extends JpaRepository<Document, Long> {
+    List<Document> findByUploadedBy(Long userId);
+    List<Document> findByIsPublicTrue();
+    Optional<Document> findByMayanDocumentId(String mayanDocumentId);
+
+    @Query("SELECT d FROM Document d WHERE " +
+            "(:userId IS NULL OR d.uploadedBy = :userId) AND " +
+            "(:category IS NULL OR d.category = :category) AND " +
+            "(:searchTerm IS NULL OR LOWER(d.title) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR " +
+            "LOWER(d.description) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR " +
+            "LOWER(d.ocrText) LIKE LOWER(CONCAT('%', :searchTerm, '%')))")
+    List<Document> searchDocuments(
+            @Param("userId") Long userId,
+            @Param("category") String category,
+            @Param("searchTerm") String searchTerm
+    );
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\repository\UserRepository.java =====
+package com.esa.tech.repository;
+
+import com.esa.tech.model.User;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+@Repository
+public interface UserRepository extends JpaRepository<User, Long> {
+    Optional<User> findByEmail(String email);
+    boolean existsByEmail(String email);
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\security\CustomUserDetailsService.java =====
+package com.esa.tech.security;
+
+import com.esa.tech.repository.UserRepository;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.stereotype.Service;
+
+@Service
+public class CustomUserDetailsService implements UserDetailsService {
+
+    private final UserRepository userRepository;
+
+    public CustomUserDetailsService(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    @Override
+    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\security\JwtAuthenticationFilter.java =====
+package com.esa.tech.security;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.lang.NonNull;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+
+@Component
+@RequiredArgsConstructor
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private final JwtService jwtService;
+    private final UserDetailsService userDetailsService;
+
+    @Override
+    protected void doFilterInternal(
+            @NonNull HttpServletRequest request,
+            @NonNull HttpServletResponse response,
+            @NonNull FilterChain filterChain
+    ) throws ServletException, IOException {
+
+        final String authHeader = request.getHeader("Authorization");
+        final String jwt;
+        final String userEmail;
+
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        jwt = authHeader.substring(7);
+        userEmail = jwtService.extractUsername(jwt);
+
+        if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+            UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
+
+            if (jwtService.isTokenValid(jwt, userDetails)) {
+                UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                        userDetails,
+                        null,
+                        userDetails.getAuthorities()
+                );
+                authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(authToken);
+            }
+        }
+        filterChain.doFilter(request, response);
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\security\JwtService.java =====
+package com.esa.tech.security;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.stereotype.Service;
+
+import java.security.Key;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Function;
+
+@Service
+public class JwtService {
+
+    @Value("${application.security.jwt.secret-key}")
+    private String secretKey;
+
+    @Value("${application.security.jwt.expiration}")
+    private long jwtExpiration;
+
+    @Value("${application.security.jwt.refresh-token.expiration}")
+    private long refreshExpiration;
+
+    public String extractUsername(String token) {
+        return extractClaim(token, Claims::getSubject);
+    }
+
+    public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
+        final Claims claims = extractAllClaims(token);
+        return claimsResolver.apply(claims);
+    }
+
+    public String generateToken(UserDetails userDetails) {
+        return generateToken(new HashMap<>(), userDetails);
+    }
+
+    public String generateToken(Map<String, Object> extraClaims, UserDetails userDetails) {
+        return buildToken(extraClaims, userDetails, jwtExpiration);
+    }
+
+    public String generateRefreshToken(UserDetails userDetails) {
+        return buildToken(new HashMap<>(), userDetails, refreshExpiration);
+    }
+
+    private String buildToken(
+            Map<String, Object> extraClaims,
+            UserDetails userDetails,
+            long expiration
+    ) {
+        return Jwts
+                .builder()
+                .setClaims(extraClaims)
+                .setSubject(userDetails.getUsername())
+                .setIssuedAt(new Date(System.currentTimeMillis()))
+                .setExpiration(new Date(System.currentTimeMillis() + expiration))
+                .signWith(getSignInKey(), SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    public boolean isTokenValid(String token, UserDetails userDetails) {
+        final String username = extractUsername(token);
+        return (username.equals(userDetails.getUsername())) && !isTokenExpired(token);
+    }
+
+    private boolean isTokenExpired(String token) {
+        return extractExpiration(token).before(new Date());
+    }
+
+    private Date extractExpiration(String token) {
+        return extractClaim(token, Claims::getExpiration);
+    }
+
+    private Claims extractAllClaims(String token) {
+        return Jwts
+                .parserBuilder()
+                .setSigningKey(getSignInKey())
+                .build()
+                .parseClaimsJws(token)
+                .getBody();
+    }
+
+    private Key getSignInKey() {
+        byte[] keyBytes = Decoders.BASE64.decode(secretKey);
+        return Keys.hmacShaKeyFor(keyBytes);
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\AIService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.config.OllamaConfig;
+import com.esa.tech.model.AIAnalysis;
+import com.esa.tech.model.Document;
+import com.esa.tech.repository.AIAnalysisRepository;
+import com.esa.tech.repository.DocumentRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+
+@Service
+@Slf4j
+public class AIService {
+
+    @Autowired
+    private WebClient ollamaWebClient;
+
+    @Autowired
+    private OllamaConfig ollamaConfig;
+
+    @Autowired
+    private AIAnalysisRepository aiAnalysisRepository;
+
+    @Autowired
+    private DocumentRepository documentRepository;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Async
+    public CompletableFuture<AIAnalysis> analyzeDocument(Long documentId) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                Document document = documentRepository.findById(documentId)
+                        .orElseThrow(() -> new RuntimeException("Document not found: " + documentId));
+
+                // Get document content (text extracted from OCR)
+                String documentText = extractDocumentText(document);
+
+                if (documentText == null || documentText.trim().isEmpty()) {
+                    throw new RuntimeException("No text content available for analysis");
+                }
+
+                LocalDateTime startTime = LocalDateTime.now();
+
+                String prompt = createAnalysisPrompt(documentText);
+
+                Map<String, Object> request = new HashMap<>();
+                request.put("model", ollamaConfig.getDefaultModel());
+                request.put("prompt", prompt);
+                request.put("stream", false);
+                request.put("options", Map.of(
+                        "temperature", 0.1,
+                        "num_predict", 1000
+                ));
+
+                Map<String, Object> response = ollamaWebClient.post()
+                        .uri("/api/generate")
+                        .bodyValue(request)
+                        .retrieve()
+                        .bodyToMono(Map.class)
+                        .timeout(Duration.ofMillis(ollamaConfig.getTimeout()))
+                        .block();
+
+                if (response == null) {
+                    throw new RuntimeException("No response from AI service");
+                }
+
+                // Attempt to get textual content from the response
+                String aiResponse;
+                if (response.containsKey("response")) {
+                    aiResponse = Objects.toString(response.get("response"), "");
+                } else if (response.containsKey("text")) {
+                    aiResponse = Objects.toString(response.get("text"), "");
+                } else {
+                    aiResponse = response.toString();
+                }
+
+                double processingTime = 0.0;
+                if (response.containsKey("total_duration")) {
+                    try {
+                        processingTime = Double.parseDouble(response.getOrDefault("total_duration", 0).toString()) / 1_000_000_000.0;
+                    } catch (Exception ignored) { }
+                }
+
+                AIAnalysis analysis = parseAIResponse(aiResponse, document);
+                analysis.setProcessingTimeSeconds(processingTime);
+                analysis.setModelUsed(ollamaConfig.getDefaultModel());
+                analysis.setRawResponse(aiResponse);
+                analysis.setStatus(AIAnalysis.Status.COMPLETED);
+                analysis.setCreatedAt(LocalDateTime.now());
+                analysis.setUpdatedAt(LocalDateTime.now());
+
+                return aiAnalysisRepository.save(analysis);
+
+            } catch (Exception e) {
+                log.error("AI analysis failed for document {}", documentId, e);
+
+                AIAnalysis failedAnalysis = new AIAnalysis();
+                try {
+                    failedAnalysis.setDocument(documentRepository.findById(documentId).orElse(null));
+                } catch (Exception ignored) {}
+                failedAnalysis.setStatus(AIAnalysis.Status.FAILED);
+                failedAnalysis.setProcessingTimeSeconds(0.0);
+                failedAnalysis.setModelUsed(ollamaConfig.getDefaultModel());
+                failedAnalysis.setRawResponse("Error: " + e.getMessage());
+                failedAnalysis.setCreatedAt(LocalDateTime.now());
+                failedAnalysis.setUpdatedAt(LocalDateTime.now());
+
+                return aiAnalysisRepository.save(failedAnalysis);
+            }
+        });
+    }
+
+    private String extractDocumentText(Document document) {
+        if (document.getOcrText() != null && !document.getOcrText().isEmpty()) {
+            return document.getOcrText();
+        }
+        // fallback - short placeholder
+        return "Document content text extracted via OCR. Document title: " + document.getTitle();
+    }
+
+    private String createAnalysisPrompt(String documentText) {
+        String truncated = documentText.length() > 5000 ? documentText.substring(0, 5000) : documentText;
+        return """
+            Analyze the following document text and provide:
+            1. A concise summary (2-3 sentences)
+            2. 5-10 key keywords (comma-separated)
+            3. Sentiment analysis (POSITIVE, NEUTRAL, or NEGATIVE)
+            4. Important entities found (name, type, confidence)
+            
+            Format your response as JSON:
+            {
+                "summary": "summary text here",
+                "keywords": ["keyword1", "keyword2", ...],
+                "sentiment": "POSITIVE|NEUTRAL|NEGATIVE",
+                "entities": [
+                    {"text": "entity1", "type": "PERSON|ORGANIZATION|LOCATION|DATE|OTHER", "confidence": 0.95}
+                ]
+            }
+            
+            Document text:
+            """ + truncated;
+    }
+
+    private AIAnalysis parseAIResponse(String response, Document document) {
+        try {
+            JsonNode jsonNode = objectMapper.readTree(response);
+
+            AIAnalysis analysis = new AIAnalysis();
+            analysis.setDocument(document);
+
+            if (jsonNode.has("summary")) {
+                analysis.setSummary(jsonNode.get("summary").asText());
+            }
+
+            if (jsonNode.has("keywords")) {
+                List<String> keywords = new ArrayList<>();
+                jsonNode.get("keywords").forEach(node -> keywords.add(node.asText()));
+                analysis.setKeywords(keywords);
+            }
+
+            if (jsonNode.has("sentiment")) {
+                String sentiment = jsonNode.get("sentiment").asText();
+                analysis.setSentiment(AIAnalysis.Sentiment.valueOf(sentiment));
+            }
+
+            if (jsonNode.has("entities")) {
+                List<AIAnalysis.Entity> entities = new ArrayList<>();
+                jsonNode.get("entities").forEach(node -> {
+                    AIAnalysis.Entity entity = new AIAnalysis.Entity();
+                    entity.setText(node.get("text").asText());
+                    entity.setType(AIAnalysis.EntityType.valueOf(node.get("type").asText()));
+                    entity.setConfidence(node.has("confidence") ? node.get("confidence").asDouble() : 0.9);
+                    entities.add(entity);
+                });
+                analysis.setEntities(entities);
+            }
+
+            analysis.setConfidenceScore(0.85);
+
+            return analysis;
+
+        } catch (Exception e) {
+            log.warn("Failed to parse AI response as JSON, creating basic analysis", e);
+
+            AIAnalysis analysis = new AIAnalysis();
+            analysis.setDocument(document);
+            analysis.setSummary("AI analysis completed. Summary: This document contains relevant information about " + document.getTitle());
+            analysis.setKeywords(List.of("document", "analysis", "information"));
+            analysis.setSentiment(AIAnalysis.Sentiment.NEUTRAL);
+            analysis.setConfidenceScore(0.7);
+            analysis.setStatus(AIAnalysis.Status.COMPLETED);
+            return analysis;
+        }
+    }
+
+    public Mono<Map<String, Object>> generateSummary(String text) {
+        Map<String, Object> request = new HashMap<>();
+        request.put("model", ollamaConfig.getDefaultModel());
+        request.put("prompt", "Summarize the following text in 3 sentences:\n\n" + text);
+        request.put("stream", false);
+
+        return ollamaWebClient.post()
+                .uri("/api/generate")
+                .bodyValue(request)
+                .retrieve()
+                .bodyToMono(Map.class);
+    }
+
+    public Mono<Map<String, Object>> extractKeywords(String text) {
+        Map<String, Object> request = new HashMap<>();
+        request.put("model", ollamaConfig.getDefaultModel());
+        request.put("prompt", "Extract 10 key keywords from the following text. Return as comma-separated list:\n\n" + text);
+        request.put("stream", false);
+
+        return ollamaWebClient.post()
+                .uri("/api/generate")
+                .bodyValue(request)
+                .retrieve()
+                .bodyToMono(Map.class);
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\AuthenticationService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.dto.*;
+import com.esa.tech.model.Role;
+import com.esa.tech.model.User;
+import com.esa.tech.repository.UserRepository;
+import com.esa.tech.security.JwtService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+@Service
+@RequiredArgsConstructor
+public class AuthenticationService {
+
+    private final UserRepository repository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final AuthenticationManager authenticationManager;
+
+    public AuthenticationResponse register(RegisterRequest request) {
+        var user = User.builder()
+                .firstName(request.getFirstName())
+                .lastName(request.getLastName())
+                .email(request.getEmail())
+                .password(passwordEncoder.encode(request.getPassword()))
+                .role(Role.USER)
+                .build();
+        var savedUser = repository.save(user);
+        var jwtToken = jwtService.generateToken(savedUser);
+        var refreshToken = jwtService.generateRefreshToken(savedUser);
+
+        return AuthenticationResponse.builder()
+                .accessToken(jwtToken)
+                .refreshToken(refreshToken)
+                .userId(savedUser.getId())
+                .role(savedUser.getRole().name())
+                .build();
+    }
+
+    public AuthenticationResponse authenticate(AuthenticationRequest request) {
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                        request.getEmail(),
+                        request.getPassword()
+                )
+        );
+        var user = repository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        var jwtToken = jwtService.generateToken(user);
+        var refreshToken = jwtService.generateRefreshToken(user);
+
+        return AuthenticationResponse.builder()
+                .accessToken(jwtToken)
+                .refreshToken(refreshToken)
+                .userId(user.getId())
+                .role(user.getRole().name())
+                .build();
+    }
+
+    public AuthenticationResponse refreshToken(RefreshTokenRequest request) {
+        final String refreshToken = request.getRefreshToken();
+        final String userEmail = jwtService.extractUsername(refreshToken);
+
+        if (userEmail != null) {
+            var user = this.repository.findByEmail(userEmail)
+                    .orElseThrow(() -> new RuntimeException("User not found"));
+            if (jwtService.isTokenValid(refreshToken, user)) {
+                var accessToken = jwtService.generateToken(user);
+                return AuthenticationResponse.builder()
+                        .accessToken(accessToken)
+                        .refreshToken(refreshToken)
+                        .userId(user.getId())
+                        .role(user.getRole().name())
+                        .build();
+            }
+        }
+        throw new RuntimeException("Invalid refresh token");
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\AuthService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.model.User;
+import com.esa.tech.repository.UserRepository;
+import com.esa.tech.security.JwtService;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@Service
+public class AuthService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final AuthenticationManager authenticationManager;
+
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
+                       JwtService jwtService, AuthenticationManager authenticationManager) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.authenticationManager = authenticationManager;
+    }
+
+    public Map<String, Object> register(User request) {
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new RuntimeException("Email already exists");
+        }
+
+        User user = new User();
+        user.setName(request.getName()); // Utilisez getName() au lieu de getFirstName()/getLastName()
+        user.setEmail(request.getEmail());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+
+        // Utilisez le rôle de la requête ou USER par défaut
+        user.setRole(request.getRole() != null ? request.getRole() : User.Role.USER);
+
+        User savedUser = userRepository.save(user);
+
+        // Passez l'objet User (qui implémente UserDetails) au JwtService
+        String jwtToken = jwtService.generateToken(savedUser);
+        String refreshToken = jwtService.generateRefreshToken(savedUser);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("user", savedUser);
+        response.put("accessToken", jwtToken);
+        response.put("refreshToken", refreshToken);
+
+        return response;
+    }
+
+    public Map<String, Object> authenticate(String email, String password) {
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(email, password)
+        );
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        // Passez l'objet User (qui implémente UserDetails) au JwtService
+        String jwtToken = jwtService.generateToken(user);
+        String refreshToken = jwtService.generateRefreshToken(user);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("user", user);
+        response.put("accessToken", jwtToken);
+        response.put("refreshToken", refreshToken);
+
+        return response;
+    }
+
+    public Map<String, String> refreshToken(String refreshToken) {
+        String userEmail = jwtService.extractUsername(refreshToken);
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        // Vérifiez le token avec l'objet User (qui implémente UserDetails)
+        if (!jwtService.isTokenValid(refreshToken, user)) {
+            throw new RuntimeException("Invalid refresh token");
+        }
+
+        String newAccessToken = jwtService.generateToken(user);
+
+        Map<String, String> tokens = new HashMap<>();
+        tokens.put("accessToken", newAccessToken);
+
+        return tokens;
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\DocumentService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.model.Document;
+import com.esa.tech.model.User;
+import com.esa.tech.repository.DocumentRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.data.domain.*;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@Service
+@RequiredArgsConstructor
+public class DocumentService {
+
+    private final DocumentRepository documentRepository;
+    private final AIService aiService;
+
+    private final Path storageRoot = Paths.get("uploads");
+
+    public Page<Document> getAllDocuments(Pageable pageable, User user) {
+        if (user != null && user.getRole() != null && user.getRole().name().equals("ADMIN")) {
+            return documentRepository.findAll(pageable);
+        }
+        // for non-admin, return their documents and public ones
+        List<Document> docs = documentRepository.findByUploadedBy(user.getId());
+        return new PageImpl<>(docs, pageable, docs.size());
+    }
+
+    public Page<Document> searchDocuments(String query, Map<String, Object> filters, Pageable pageable, User user) {
+        // Simple adapter: call repository.searchDocuments (returns List)
+        Long userId = user != null ? user.getId() : null;
+        String category = (String) filters.getOrDefault("type", null);
+        List<Document> list = documentRepository.searchDocuments(userId, category, query);
+        return new PageImpl<>(list, pageable, list.size());
+    }
+
+    public Document getDocumentById(Long id, User user) {
+        return documentRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Document not found with id: " + id));
+    }
+
+    public Document uploadDocument(MultipartFile file,
+                                   String title,
+                                   String description,
+                                   String documentType,
+                                   List<String> tags,
+                                   String confidentialityLevel,
+                                   User user) {
+        try {
+            if (!Files.exists(storageRoot)) Files.createDirectories(storageRoot);
+
+            String filename = System.currentTimeMillis() + "_" + Paths.get(file.getOriginalFilename()).getFileName().toString();
+            Path target = storageRoot.resolve(filename);
+            Files.copy(file.getInputStream(), target, StandardCopyOption.REPLACE_EXISTING);
+
+            Document doc = new Document();
+            doc.setTitle(title);
+            doc.setDescription(description);
+            doc.setCategory(documentType);
+            doc.setFileName(filename);
+            doc.setMimeType(file.getContentType() != null ? file.getContentType() : "application/octet-stream");
+            doc.setFileSize(file.getSize());
+            doc.setStoragePath(target.toAbsolutePath().toString());
+            doc.setTags(tags);
+            doc.setUploadedBy(user != null ? user.getId() : 0L);
+            doc.setUploadedAt(LocalDateTime.now());
+            doc.setIsPublic(false);
+
+            return documentRepository.save(doc);
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to store file", e);
+        }
+    }
+
+    public Resource downloadDocument(Long id, User user) {
+        Document doc = getDocumentById(id, user);
+        try {
+            byte[] bytes = Files.readAllBytes(Paths.get(doc.getStoragePath()));
+            return new ByteArrayResource(bytes) {
+                @Override
+                public String getFilename() {
+                    return doc.getFileName();
+                }
+            };
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to read file", e);
+        }
+    }
+
+    public Resource previewDocument(Long id, User user) {
+        // same as download for now; client can render
+        return downloadDocument(id, user);
+    }
+
+    public void deleteDocument(Long id, User user) {
+        Document doc = getDocumentById(id, user);
+        try {
+            Files.deleteIfExists(Paths.get(doc.getStoragePath()));
+        } catch (IOException e) {
+            // log but continue to delete DB record
+        }
+        documentRepository.delete(doc);
+    }
+
+    public void triggerAIAnalysis(Long id, User user) {
+        // async fire-and-forget
+        aiService.analyzeDocument(id);
+    }
+
+    public Object getDocumentAnalysis(Long id, User user) {
+        Document doc = getDocumentById(id, user);
+        // simple: return stored aiAnalysis text or a placeholder
+        if (doc.getAiAnalysis() != null) return doc.getAiAnalysis();
+        return Map.of("status", "NOT_AVAILABLE");
+    }
+
+    public Map<String, Object> getDocumentStats(User user) {
+        long total = documentRepository.count();
+        long byUser = user != null ? documentRepository.findByUploadedBy(user.getId()).size() : 0;
+        return Map.of(
+                "totalDocuments", total,
+                "yourDocuments", byUser
+        );
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\MayanService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.config.MayanConfig;
+import com.esa.tech.model.User;
+import lombok.extern.slf4j.Slf4j;
+import org.attoparser.dom.Document;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@Service
+@Slf4j
+public class MayanService {
+
+    @Autowired
+    private WebClient mayanWebClient;
+
+    @Autowired
+    private MayanConfig mayanConfig;
+
+    public Mono<Map<String, Object>> uploadToMayan(Resource fileResource,
+                                                   String filename,
+                                                   Document document,
+                                                   User user) {
+
+        Map<String, Object> formData = new HashMap<>();
+        formData.put("document_type", getDocumentTypeId(document.getDocumentType()));
+        formData.put("label", document.getTitle());
+        formData.put("description", document.getDescription());
+        formData.put("language", "fra");
+
+        return mayanWebClient.post()
+                .uri("/api/documents/documents/")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(BodyInserters.fromMultipartData("file", fileResource)
+                        .with("document_type", getDocumentTypeId(document.getDocumentType()))
+                        .with("label", document.getTitle())
+                        .with("description", document.getDescription())
+                        .with("language", "fra"))
+                .retrieve()
+                .bodyToMono(Map.class)
+                .doOnSuccess(response -> {
+                    log.info("Document uploaded to Mayan EDMS: {}", response);
+                })
+                .doOnError(error -> {
+                    log.error("Failed to upload document to Mayan EDMS", error);
+                });
+    }
+
+    public Mono<Resource> downloadFromMayan(Long mayanDocumentId) {
+        return mayanWebClient.get()
+                .uri("/api/documents/documents/{id}/download/", mayanDocumentId)
+                .retrieve()
+                .bodyToMono(ByteArrayResource.class)
+                .map(byteArrayResource -> (Resource) byteArrayResource);
+    }
+
+    public Mono<Map<String, Object>> getDocumentMetadata(Long mayanDocumentId) {
+        return mayanWebClient.get()
+                .uri("/api/documents/documents/{id}/", mayanDocumentId)
+                .retrieve()
+                .bodyToMono(Map.class);
+    }
+
+    public Mono<Map<String, Object>> searchDocuments(String query, Map<String, String> filters) {
+        return mayanWebClient.get()
+                .uri(uriBuilder -> {
+                    var builder = uriBuilder.path("/api/search/documents/");
+                    if (query != null && !query.isEmpty()) {
+                        builder.queryParam("q", query);
+                    }
+                    filters.forEach(builder::queryParam);
+                    return builder.build();
+                })
+                .retrieve()
+                .bodyToMono(Map.class);
+    }
+
+    public Mono<Map<String, Object>> triggerOCR(Long mayanDocumentId) {
+        return mayanWebClient.post()
+                .uri("/api/ocr/documents/{id}/submit/", mayanDocumentId)
+                .retrieve()
+                .bodyToMono(Map.class);
+    }
+
+    private String getDocumentTypeId(String documentType) {
+        // Map your document types to Mayan document type IDs
+        Map<String, String> typeMapping = new HashMap<>();
+        typeMapping.put("PDF", "1");
+        typeMapping.put("IMAGE", "2");
+        typeMapping.put("DOCX", "3");
+        typeMapping.put("XLSX", "4");
+        typeMapping.put("PPTX", "5");
+        typeMapping.put("TXT", "6");
+        typeMapping.put("CSV", "7");
+
+        return typeMapping.getOrDefault(documentType.toUpperCase(), "1");
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\UserDetailsServiceImpl.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.stereotype.Service;
+
+@Service
+@RequiredArgsConstructor
+public class UserDetailsServiceImpl implements UserDetailsService {
+
+    private final UserRepository userRepository;
+
+    @Override
+    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\java\com\esa\tech\service\UserService.java =====
+package com.esa.tech.service;
+
+import com.esa.tech.model.User;
+import com.esa.tech.repository.UserRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class UserService {
+
+    private final UserRepository userRepository;
+
+    public UserService(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    public List<User> getAllUsers() {
+        return userRepository.findAll();
+    }
+
+    public User getUserById(Long id) {
+        return userRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+    }
+
+    public User updateUser(Long id, User userDetails) {
+        User user = getUserById(id);
+        user.setName(userDetails.getName());
+        user.setEmail(userDetails.getEmail());
+        user.setRole(userDetails.getRole());
+        return userRepository.save(user);
+    }
+
+    public void deleteUser(Long id) {
+        User user = getUserById(id);
+        userRepository.delete(user);
+    }
+
+    public User getUserProfile(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+    }
+}
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\main\resources\application.properties =====
+# Application
+spring.application.name=esa-tech-backend
+server.port=8081
+
+# Database
+spring.datasource.url=jdbc:mysql://localhost:3306/esa_tech_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC
+spring.datasource.username=root
+spring.datasource.password=root123
+spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
+
+# JPA
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MySQL8Dialect
+spring.jpa.properties.hibernate.format_sql=true
+spring.jpa.properties.hibernate.jdbc.batch_size=20
+
+# JWT
+jwt.secret=thgvbhyjkfghjklmlkjhgfghjklmljfghjklmlkhgff
+jwt.expiration=86400000
+jwt.refresh.expiration=604800000
+
+# Mayan EDMS
+mayan.edms.url=http://localhost:8000
+mayan.edms.username=admin
+mayan.edms.password=admin
+
+# Ollama AI
+ollama.url=http://localhost:11434
+ollama.model=llama3.2
+ollama.timeout=120000
+
+# File Upload
+spring.servlet.multipart.max-file-size=50MB
+spring.servlet.multipart.max-request-size=50MB
+
+# CORS
+cors.allowed-origins=http://localhost:5173,http://localhost:3000
+cors.allowed-methods=GET,POST,PUT,DELETE,OPTIONS
+cors.allowed-headers=*
+cors.allow-credentials=true
+
+# Logging
+logging.level.com.esa.tech=DEBUG
+logging.level.org.springframework.security=INFO
+logging.level.org.hibernate.SQL=DEBUG
+logging.level.org.hibernate.type.descriptor.sql.BasicBinder=TRACE
+
+# OIDC/SSO (Optional)
+oidc.enabled=false
+oidc.client-id=
+oidc.client-secret=
+oidc.issuer-uri=
+oidc.redirect-uri=http://localhost:8081/login/oauth2/code/oidc
+
+===== FILE: C:\Users\boufa\OneDrive - Ministere de l'Enseignement Superieur et de la Recherche Scientifique\Bureau\hackathon\ESA-TECH-Backend\src\test\java\com\esa\tech\Demo6ApplicationTests.java =====
+package com.esa.tech;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class Demo6ApplicationTests {
+
+	@Test
+	void contextLoads() {
+	}
+
+}
+
